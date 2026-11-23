@@ -46,7 +46,8 @@ __license__ = "MIT License"
 
 def main(*args, ticker, expires, today, zscore, interest, **kwargs):
     localizing = Localizing.create(radius=(0.05, 0.12, 0.01), window=(1, 3, 1), coverage=(3, 10), limit=45/252)
-    viability = ViabilityMetrics(moneyness=0.15, tightness=0.15, activity=0.30)
+    surfacing = ViabilityMetrics(sigma=1.50, tightness=0.25, activity=0.10)
+    trading = ViabilityMetrics(sigma=0.75, tightness=0.15, activity=0.30)
     forwarding = Forwarding(forward=0.05, discount=0.02, error=0.05)
     expires = expires.tolist(interval=Timedelta(days=1))
     product = Querys.Symbol(ticker)
@@ -57,7 +58,7 @@ def main(*args, ticker, expires, today, zscore, interest, **kwargs):
         option_downloader = IbkrOptionSpotsDownloader(name="OptionDownloader", source=source)
         sanity_filter = SanityFilter(name="SanityFilter", size=5)
         option_calculator = OptionCalculator(name="OptionCalculator", today=today)
-        viability_filter = ViabilityFilter(name="ViabilityFilter", metrics=viability)
+        viability_filter = ViabilityFilter(name="ViabilityFilter", metrics=)
         forward_calculator = ForwardCalculator(name="ForwardCalculator", forwarding=forwarding, samplesize=5, tightness=0.15)
         implied_calculator = ImpliedVolatilityCalculator(name="ImpliedVolatilityCalculator", low=1e-4, high=5.0, tol=1e-10, iters=100)
         greek_calculator = GreekCalculator(name="GreekCalculator")
@@ -71,7 +72,7 @@ def main(*args, ticker, expires, today, zscore, interest, **kwargs):
         try:
             settlements = settlement_calculator(expires, interest=interest)
             contracts = contract_downloader(product, settlements=settlements)
-            options = option_downloader(contracts)
+            options = option_downloader(contracts, interest=interest)
             options = sanity_filter(options)
             options = option_calculator(options)
             options = viability_filter(options)
