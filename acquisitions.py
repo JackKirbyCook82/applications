@@ -64,7 +64,7 @@ def main(*args, ticker, expires, today, zscore, interest, **kwargs):
         greek_calculator = GreekCalculator(name="GreekCalculator")
         variance_calculator = VarianceCalculator(name="VarianceCalculator", today=today)
         partition_calculator = PartitionCalculator(name="PartitionCalculator", localizing=localizing, quality=50, overlap=0.80)
-        variance_screener = VarianceScreener(name="VarianceScreener", neighbors=25, quantile=0.95, multiple=2.5)
+        variance_screener = VarianceScreener(name="VarianceScreener", neighbors=25, threshold=5.0, floor=0.05)
         surface_creator = SurfaceCreator(name="SurfaceCreator", columns="tau|mae|tiv", quantity=35, gridsize=100, samplesize=5)
         variance_standardizer = VarianceStandardizer(name="VarianceStandardizer", neighbors=25)
         valuation_calculator = ValuationCalculator(name="ValuationCalculator")
