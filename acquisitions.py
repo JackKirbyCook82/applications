@@ -13,6 +13,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from pathlib import Path
+from types import SimpleNamespace
 from datetime import datetime as Datetime
 from datetime import timedelta as Timedelta
 
@@ -32,6 +33,7 @@ from options.variances import VarianceCalculator, VarianceScreener, VarianceStan
 from options.localizing import PartitionCalculator, Localizing
 from options.volatility import ImpliedVolatilityCalculator
 from options.valuations import ValuationCalculator
+from finance.rates import Interest
 from finance.querys import Querys
 from support.surface import SurfaceCreator
 from support.custom import DateRange
@@ -44,13 +46,12 @@ __copyright__ = "Copyright 2026, Jack Kirby Cook"
 __license__ = "MIT License"
 
 
-def main(*args, ticker, expires, today, zscore, interest, **kwargs):
+def main(*args, symbol, expires, today, interest, dividends, **kwargs):
     localizing = Localizing.create(radius=(0.05, 0.12, 0.01), window=(1, 3, 1), coverage=(3, 10), limit=45/252)
     surfacing = ViabilityMetrics(sigma=1.50, tightness=0.25, activity=0.10)
     trading = ViabilityMetrics(sigma=0.75, tightness=0.15, activity=0.30)
     forwarding = Forwarding(forward=0.05, discount=0.02, error=0.05)
     expires = expires.tolist(interval=Timedelta(days=1))
-    product = Querys.Symbol(ticker)
 
     with IbkrSocket(host="127.0.0.1", port=7497, delay=1) as source:
         settlement_calculator = SettlementCalculator(name="SettlementCalculator", today=today, zscore=zscore)
@@ -71,7 +72,7 @@ def main(*args, ticker, expires, today, zscore, interest, **kwargs):
 
         try:
             settlements = settlement_calculator(expires, interest=interest)
-            contracts = contract_downloader(product, settlements=settlements)
+            contracts = contract_downloader(symbol, settlements=settlements)
             options = option_downloader(contracts, interest=interest)
             options = sanity_filter(options)
             options = option_calculator(options)
@@ -103,7 +104,14 @@ if __name__ == "__main__":
     pd.set_option("display.max_columns", 50)
     pd.set_option("display.max_rows", 50)
     pd.set_option("display.width", 250)
-    sysToday = Datetime.today().date()
-    sysExpires = DateRange([sysToday + Timedelta(weeks=1), sysToday + Timedelta(weeks=52)])
-    main(ticker="SPY", expires=sysExpires, today=sysToday, zscore=1.5, interest=np.log1p(0.05))
+    arguments, parameters = list(), dict()
+    namespace = SimpleNamespace(ticker="SPY", today=Datetime.today().date())
+    parameters["today"] = namespace.today
+    parameters["symbol"] = Querys.Symbol(namespace.ticker)
+    parameters["expires"] = DateRange([namespace.today + Timedelta(weeks=1), namespace.today + Timedelta(weeks=52)])
+    parameters["interest"] = Interest.download(namespace.today)
+    parameters["dividends"] =
+    main(*arguments, **parameters)
+
+
 
