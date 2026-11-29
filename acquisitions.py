@@ -24,6 +24,7 @@ RESOURCES = ROOT / "resources"
 
 from ibkr.contracts import IbkrContractDownloader
 from ibkr.spots import IbkrOptionSpotsDownloader
+from ibkr.subscription import IbkrSubscription
 from ibkr.socket import IbkrSocket
 from options import OptionCalculator, SanityFilter, ViabilityFilter, ViabilityMetrics
 from options.settlements import SettlementCalculator
@@ -33,7 +34,8 @@ from options.variances import VarianceCalculator, VarianceScreener, VarianceStan
 from options.localizing import PartitionCalculator, Localizing
 from options.volatility import ImpliedVolatilityCalculator
 from options.valuations import ValuationCalculator
-from finance.rates import Interest
+from finance.dividends import Dividends
+from finance.interest import Interest
 from finance.querys import Querys
 from support.surface import SurfaceCreator
 from support.custom import DateRange
@@ -46,14 +48,20 @@ __copyright__ = "Copyright 2026, Jack Kirby Cook"
 __license__ = "MIT License"
 
 
-def main(*args, symbol, expires, today, interest, dividends, **kwargs):
+def main(*args, today, symbol, **kwargs):
+    expires = DateRange([today + Timedelta(weeks=1), today + Timedelta(weeks=52)])
     localizing = Localizing.create(radius=(0.05, 0.12, 0.01), window=(1, 3, 1), coverage=(3, 10), limit=45/252)
     surfacing = ViabilityMetrics(sigma=1.50, tightness=0.25, activity=0.10)
     trading = ViabilityMetrics(sigma=0.75, tightness=0.15, activity=0.30)
     forwarding = Forwarding(forward=0.05, discount=0.02, error=0.05)
-    expires = expires.tolist(interval=Timedelta(days=1))
 
     with IbkrSocket(host="127.0.0.1", port=7497, delay=1) as source:
+        with IbkrSubscription(source, product=symbol) as subscription:
+            dividends = subscription[symbol].dividends.predicted / int(Dividends["SPY"].schedule)
+            dividends = Dividends["SPY"].create(expires.minimum, expires.maximum, dividends)
+            interest = Interest.download(today)
+
+
         settlement_calculator = SettlementCalculator(name="SettlementCalculator", today=today, zscore=zscore)
         contract_downloader = IbkrContractDownloader(name="ContractDownloader", source=source)
         option_downloader = IbkrOptionSpotsDownloader(name="OptionDownloader", source=source)
@@ -105,13 +113,10 @@ if __name__ == "__main__":
     pd.set_option("display.max_rows", 50)
     pd.set_option("display.width", 250)
     arguments, parameters = list(), dict()
-    namespace = SimpleNamespace(ticker="SPY", today=Datetime.today().date())
-    parameters["today"] = namespace.today
-    parameters["symbol"] = Querys.Symbol(namespace.ticker)
-    parameters["expires"] = DateRange([namespace.today + Timedelta(weeks=1), namespace.today + Timedelta(weeks=52)])
-    parameters["interest"] = Interest.download(namespace.today)
-    parameters["dividends"] =
+    parameters["symbol"] = Querys.Symbol("ticker")
+    parameters["today"] = Datetime.today().date()
     main(*arguments, **parameters)
+
 
 
 
