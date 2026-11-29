@@ -13,7 +13,6 @@ import warnings
 import numpy as np
 import pandas as pd
 from pathlib import Path
-from types import SimpleNamespace
 from datetime import datetime as Datetime
 from datetime import timedelta as Timedelta
 
@@ -36,6 +35,7 @@ from options.volatility import ImpliedVolatilityCalculator
 from options.valuations import ValuationCalculator
 from finance.dividends import Dividends
 from finance.interest import Interest
+from finance.carry import Carry
 from finance.querys import Querys
 from support.surface import SurfaceCreator
 from support.custom import DateRange
@@ -48,8 +48,8 @@ __copyright__ = "Copyright 2026, Jack Kirby Cook"
 __license__ = "MIT License"
 
 
-def main(*args, today, symbol, **kwargs):
-    expires = DateRange([today + Timedelta(weeks=1), today + Timedelta(weeks=52)])
+def main(*args, symbol, today, **kwargs):
+    expires = DateRange.create([today + Timedelta(weeks=1), today + Timedelta(weeks=52)])
     localizing = Localizing.create(radius=(0.05, 0.12, 0.01), window=(1, 3, 1), coverage=(3, 10), limit=45/252)
     surfacing = ViabilityMetrics(sigma=1.50, tightness=0.25, activity=0.10)
     trading = ViabilityMetrics(sigma=0.75, tightness=0.15, activity=0.30)
@@ -57,12 +57,12 @@ def main(*args, today, symbol, **kwargs):
 
     with IbkrSocket(host="127.0.0.1", port=7497, delay=1) as source:
         with IbkrSubscription(source, product=symbol) as subscription:
-            dividends = subscription[symbol].dividends.predicted / int(Dividends["SPY"].schedule)
+            dividends = subscription[symbol].dividends.predicted / int(Dividends["SPY"].frequency)
             dividends = Dividends["SPY"].create(expires.minimum, expires.maximum, dividends)
             interest = Interest.download(today)
+            carry = Carry(dividends, interest, today)
 
-
-        settlement_calculator = SettlementCalculator(name="SettlementCalculator", today=today, zscore=zscore)
+        settlement_calculator = SettlementCalculator(name="SettlementCalculator", today=today, zscore=1.5)
         contract_downloader = IbkrContractDownloader(name="ContractDownloader", source=source)
         option_downloader = IbkrOptionSpotsDownloader(name="OptionDownloader", source=source)
         sanity_filter = SanityFilter(name="SanityFilter", size=5)
@@ -79,15 +79,15 @@ def main(*args, today, symbol, **kwargs):
         valuation_calculator = ValuationCalculator(name="ValuationCalculator")
 
         try:
-            settlements = settlement_calculator(expires, interest=interest)
+            settlements = settlement_calculator(expires, carry=carry)
             contracts = contract_downloader(symbol, settlements=settlements)
-            options = option_downloader(contracts, interest=interest)
+            options = option_downloader(contracts, carry=carry)
             options = sanity_filter(options)
             options = option_calculator(options)
             options = viability_filter(options)
-            options = forward_calculator(options, interest=interest)
-            options = implied_calculator(options, interest=interest, price="market")
-            options = greek_calculator(options, interest=interest, volatility="implied")
+            options = forward_calculator(options, carry=carry)
+            options = implied_calculator(options, carry=carry, price="market")
+            options = greek_calculator(options, carry=carry, volatility="implied")
             options = variance_calculator(options)
         except (Errors.Inlet.Missing, Errors.Inlet.Empty): return
         except (Errors.Outlet.Missing, Errors.Outlet.Empty): return
@@ -100,7 +100,7 @@ def main(*args, today, symbol, **kwargs):
                 partition["tsv"] = surface(partition["tau"], partition["mae"])
                 partition = partition.where(partition["tsv"] >= 0).dropna(how="all", inplace=False)
                 partition["surfaced"] = np.sqrt(partition["tsv"] / partition["tau"])
-                partition = valuation_calculator(partition, interest=interest, volatility="surfaced", valuation="forecast")
+                partition = valuation_calculator(partition, carry=carry, volatility="surfaced", valuation="forecast")
                 # ...
             except (Errors.Inlet.Missing, Errors.Inlet.Empty): continue
             except (Errors.Outlet.Missing, Errors.Outlet.Empty): continue
