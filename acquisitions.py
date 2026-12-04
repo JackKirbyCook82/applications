@@ -35,7 +35,6 @@ from options.volatility import ImpliedVolatilityCalculator
 from options.valuations import ValuationCalculator
 from finance.dividends import Dividends
 from finance.interest import Interest
-from finance.carry import Carry
 from finance.querys import Querys
 from support.surface import SurfaceCreator
 from support.custom import DateRange
@@ -58,9 +57,8 @@ def main(*args, symbol, today, **kwargs):
     with IbkrSocket(host="127.0.0.1", port=7497, delay=1) as source:
         with IbkrSubscription(source, product=symbol) as subscription:
             dividends = subscription[symbol].dividends.predicted / int(Dividends["SPY"].frequency)
-            dividends = Dividends["SPY"].create(expires.minimum, expires.maximum, dividends)
             interest = Interest.download(today)
-            carry = Carry(dividends, interest, today)
+            dividends = Dividends["SPY"].create(today, expires.minimum, expires.maximum, amount=dividends, interest=interest)
 
         settlement_calculator = SettlementCalculator(name="SettlementCalculator", today=today, zscore=1.5)
         contract_downloader = IbkrContractDownloader(name="ContractDownloader", source=source)
@@ -79,9 +77,9 @@ def main(*args, symbol, today, **kwargs):
         valuation_calculator = ValuationCalculator(name="ValuationCalculator")
 
         try:
-            settlements = settlement_calculator(expires, carry=carry)
+            settlements = settlement_calculator(expires, dividends=dividends)
             contracts = contract_downloader(symbol, settlements=settlements)
-            options = option_downloader(contracts, carry=carry)
+            options = option_downloader(contracts, dividends=dividends, interest=interest)
             options = sanity_filter(options)
             options = option_calculator(options)
             options = viability_filter(options)
