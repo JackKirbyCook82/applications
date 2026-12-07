@@ -50,8 +50,8 @@ __license__ = "MIT License"
 def main(*args, symbol, today, **kwargs):
     expires = DateRange.create([today + Timedelta(weeks=1), today + Timedelta(weeks=52)])
     localizing = Localizing.create(radius=(0.05, 0.12, 0.01), window=(1, 3, 1), coverage=(3, 10), limit=45/252)
-    surfacing = ViabilityMetrics(sigma=1.50, tightness=0.25, activity=0.10)
-    trading = ViabilityMetrics(sigma=0.75, tightness=0.15, activity=0.30)
+    surfacing = ViabilityMetrics(forwardsigma=1.50, tightness=0.25, activity=0.10)
+    trading = ViabilityMetrics(forwardsigma=0.75, tightness=0.15, activity=0.30)
     forwarding = Forwarding(forward=0.05, discount=0.02, error=0.05)
 
     with IbkrSocket(host="127.0.0.1", port=7497, delay=1) as source:
