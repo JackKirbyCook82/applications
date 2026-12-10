@@ -25,7 +25,7 @@ from ibkr.contracts import IbkrContractDownloader
 from ibkr.spots import IbkrOptionSpotsDownloader
 from ibkr.subscription import IbkrSubscription
 from ibkr.socket import IbkrSocket
-from options import OptionCalculator, SanityFilter, ViabilityFilter, ViabilityMetrics
+from options import TenureCalculator, MarketCalculator, MoneynessCalculator, SanityFilter, ViabilityFilter, ViabilityMetrics
 from options.settlements import SettlementCalculator
 from options.forwards import ForwardCalculator, Forwarding
 from options.greeks import GreekCalculator
@@ -49,10 +49,11 @@ __license__ = "MIT License"
 
 def main(*args, symbol, today, **kwargs):
     expires = DateRange.create([today + Timedelta(weeks=1), today + Timedelta(weeks=52)])
+    forwarding = Forwarding(forward=0.05, discount=0.02, error=0.05)
+    surfacing = ViabilityMetrics(forwardsigma=1.50, tightness=0.25, activity=0.10)
+
 #    localizing = Localizing.create(radius=(0.05, 0.12, 0.01), window=(1, 3, 1), coverage=(3, 10), limit=45/252)
-#    surfacing = ViabilityMetrics(forwardsigma=1.50, tightness=0.25, activity=0.10)
 #    trading = ViabilityMetrics(forwardsigma=0.75, tightness=0.15, activity=0.30)
-#    forwarding = Forwarding(forward=0.05, discount=0.02, error=0.05)
 
     with IbkrSocket(host="127.0.0.1", port=7497, delay=1) as source:
         with IbkrSubscription(source, product=symbol) as subscription:
@@ -60,13 +61,16 @@ def main(*args, symbol, today, **kwargs):
             interest = Interest.download(today)
             dividends = Dividends["SPY"].create(today, expires.minimum, expires.maximum, amount=dividends, interest=interest)
 
-#        settlement_calculator = SettlementCalculator(name="SettlementCalculator", today=today, zscore=1.5)
-#        contract_downloader = IbkrContractDownloader(name="ContractDownloader", source=source)
-#        option_downloader = IbkrOptionSpotsDownloader(name="OptionDownloader", source=source)
-#        sanity_filter = SanityFilter(name="SanityFilter", size=5)
-#        option_calculator = OptionCalculator(name="OptionCalculator", today=today)
-#        viability_filter = ViabilityFilter(name="ViabilityFilter", metrics=)
-#        forward_calculator = ForwardCalculator(name="ForwardCalculator", forwarding=forwarding, samplesize=5, tightness=0.15)
+        settlement_calculator = SettlementCalculator(name="SettlementCalculator", today=today, zscore=1.5)
+        contract_downloader = IbkrContractDownloader(name="ContractDownloader", source=source)
+        option_downloader = IbkrOptionSpotsDownloader(name="OptionDownloader", source=source)
+        sanity_filter = SanityFilter(name="SanityFilter", size=5)
+        tenure_calculator = TenureCalculator(name="TenureCalculator", today=today)
+        market_calculator = MarketCalculator(name="MarketCalculator")
+        forward_calculator = ForwardCalculator(name="ForwardCalculator", forwarding=forwarding, samplesize=5, tightness=0.15)
+        moneyness_calculator = MoneynessCalculator(name="MoneynessCalculator")
+        viability_filter = ViabilityFilter(name="ViabilityFilter", metrics=surfacing)
+
 #        implied_calculator = ImpliedVolatilityCalculator(name="ImpliedVolatilityCalculator", low=1e-4, high=5.0, tol=1e-10, iters=100)
 #        greek_calculator = GreekCalculator(name="GreekCalculator")
 #        variance_calculator = VarianceCalculator(name="VarianceCalculator", today=today)
@@ -76,19 +80,23 @@ def main(*args, symbol, today, **kwargs):
 #        variance_standardizer = VarianceStandardizer(name="VarianceStandardizer", neighbors=25)
 #        valuation_calculator = ValuationCalculator(name="ValuationCalculator")
 
-#        try:
-#            settlements = settlement_calculator(expires, dividends=dividends)
-#            contracts = contract_downloader(symbol, settlements=settlements)
-#            options = option_downloader(contracts, dividends=dividends, interest=interest)
-#            options = sanity_filter(options)
-#            options = option_calculator(options)
-#            options = viability_filter(options)
-#            options = forward_calculator(options, carry=carry)
+        try:
+            settlements = settlement_calculator(expires, dividends=dividends)
+            contracts = contract_downloader(symbol, settlements=settlements)
+            options = option_downloader(contracts, dividends=dividends, interest=interest)
+            options = sanity_filter(options)
+            options = tenure_calculator(options)
+            options = market_calculator(options)
+            options = forward_calculator(options, dividends=dividends, interest=interest)
+            options = moneyness_calculator(options)
+            options = viability_filter(options)
+
 #            options = implied_calculator(options, carry=carry, price="market")
 #            options = greek_calculator(options, carry=carry, volatility="implied")
 #            options = variance_calculator(options)
-#        except (Errors.Inlet.Missing, Errors.Inlet.Empty): return
-#        except (Errors.Outlet.Missing, Errors.Outlet.Empty): return
+
+        except (Errors.Inlet.Missing, Errors.Inlet.Empty): return
+        except (Errors.Outlet.Missing, Errors.Outlet.Empty): return
 
 #        for partition in partition_calculator(options):
 #            try:
