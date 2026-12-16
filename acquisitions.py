@@ -31,8 +31,9 @@ from options.forwards import ForwardCalculator, Forwarding
 from options.greeks import GreekCalculator
 from options.variances import VarianceCalculator, VarianceScreener, VarianceStandardizer
 from options.localizing import PartitionCalculator, Localizing
-from options.volatility import ImpliedVolatilityCalculator
+from options.volatility import VolatilityCalculator
 from options.valuations import ValuationCalculator
+from finance.enumerations import Enumerations
 from finance.dividends import Dividends
 from finance.interest import Interest
 from finance.querys import Querys
@@ -51,6 +52,7 @@ def main(*args, symbol, today, **kwargs):
     expires = DateRange.create([today + Timedelta(weeks=1), today + Timedelta(weeks=52)])
     forwarding = Forwarding(forward=0.05, discount=0.02, error=0.05)
     surfacing = ViabilityMetrics(forwardsigma=1.50, tightness=0.25, activity=0.10)
+    hyperparams = dict(low=1e-4, high=5.0, tol=1e-10, iters=100)
 
 #    localizing = Localizing.create(radius=(0.05, 0.12, 0.01), window=(1, 3, 1), coverage=(3, 10), limit=45/252)
 #    trading = ViabilityMetrics(forwardsigma=0.75, tightness=0.15, activity=0.30)
@@ -71,9 +73,10 @@ def main(*args, symbol, today, **kwargs):
         moneyness_calculator = MoneynessCalculator(name="MoneynessCalculator")
         viability_filter = ViabilityFilter(name="ViabilityFilter", metrics=surfacing)
 
-#        implied_calculator = ImpliedVolatilityCalculator(name="ImpliedVolatilityCalculator", low=1e-4, high=5.0, tol=1e-10, iters=100)
-#        greek_calculator = GreekCalculator(name="GreekCalculator")
-#        variance_calculator = VarianceCalculator(name="VarianceCalculator", today=today)
+        implied_calculator = VolatilityCalculator(name="VolatilityCalculator", algorithm=Enumerations.Algorithm.BLACK76, signature="market->implied", **hyperparams)
+        greek_calculator = GreekCalculator(name="GreekCalculator", algorithm=Enumerations.Algorithm.BLACK76, signature="implied->delta,gamma,vega")
+        variance_calculator = VarianceCalculator(name="VarianceCalculator", today=today)
+
 #        partition_calculator = PartitionCalculator(name="PartitionCalculator", localizing=localizing, quality=50, overlap=0.80)
 #        variance_screener = VarianceScreener(name="VarianceScreener", neighbors=25, threshold=5.0, floor=0.05)
 #        surface_creator = SurfaceCreator(name="SurfaceCreator", columns="tau|mae|tiv", quantity=35, gridsize=100, samplesize=5)
@@ -90,10 +93,9 @@ def main(*args, symbol, today, **kwargs):
             options = forward_calculator(options, dividends=dividends, interest=interest)
             options = moneyness_calculator(options)
             options = viability_filter(options)
-
-#            options = implied_calculator(options, carry=carry, price="market")
-#            options = greek_calculator(options, carry=carry, volatility="implied")
-#            options = variance_calculator(options)
+            options = implied_calculator(options)
+            options = greek_calculator(options)
+            options = variance_calculator(options)
 
         except (Errors.Inlet.Missing, Errors.Inlet.Empty): return
         except (Errors.Outlet.Missing, Errors.Outlet.Empty): return
